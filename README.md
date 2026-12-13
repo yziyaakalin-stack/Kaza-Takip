@@ -4,9 +4,12 @@
 
 Kaza namazı ve oruç takip uygulaması. İnternet izni istemez, kayıtlar telefonda saklanır.
 
-## Özellikler (3.2)
+## Özellikler (3.6)
 - İlk açılışta kurulum: cinsiyet, başlangıç ve bitiş tarihi, hayız/lohusalık (yalnızca kadınlarda), vitir, hedef, şehir, önceden kılınanlar, oruç borcu
 - Bugün kılınanlar dökümü (hangi vakitten kaç tane, oruç, zikir, vird)
+- Günlük namaz takibi: bugünkü vakitleri kıldım/kılmadım diye işaretle, kılınmayan kazaya eklenir; dün işaretlenmeyenler hatırlatılır
+- Geçmiş güne kaza ekleme: unutulan günler seriyi bozmadan işlenir
+- Tarih aralığıyla toplu kaza ekleme: aksatılan dönemin bütün vakitleri tek seferde borca eklenir (geri alınabilir)
 - Vakit vakit kaza sayaçları, "1 günlük kaza kıldım" butonu, oruç kazası sayacı
 - Kerahat uyarısı: seçilen şehrin namaz vakitleri telefonda hesaplanır (Diyanet yöntemi)
 - Uygulama içi güncelleme: günde bir kez GitHub Pages'teki surum.json'a bakar, yeni sürüm varsa şerit çıkar, APK'yı indirip kurulumu başlatır (Ayarlar'dan kapatılabilir)

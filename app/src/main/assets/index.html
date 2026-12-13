@@ -202,6 +202,23 @@ h2:first-child{margin-top:4px}
 .queue i.sk{background:var(--line)}
 .queue i.cur{background:transparent; outline:2px solid var(--accent); outline-offset:-2px}
 
+/* Günlük farz takibi */
+.farz{display:grid; gap:6px; margin-top:12px}
+.frow{display:grid; grid-template-columns:1fr auto auto; gap:8px; align-items:center; background:var(--bg); border-radius:10px; padding:7px 8px 7px 12px}
+.frow .fn{font-weight:600; font-size:.94rem}
+.frow .fn small{display:block; font-weight:400; font-size:.74rem; color:var(--muted)}
+.fb{min-width:46px; height:38px; border-radius:9px; border:1px solid var(--line); background:var(--surface); color:var(--muted); font-size:1rem; font-weight:700}
+.fb.k[aria-pressed="true"]{background:var(--accent); border-color:var(--accent); color:var(--accent-ink)}
+.fb.x[aria-pressed="true"]{background:var(--warn); border-color:var(--warn); color:#fff}
+.dunkart{background:var(--warn-soft); border:1px solid var(--warn); border-radius:14px; padding:13px 14px; margin-top:14px}
+.dunkart b{display:block; margin-bottom:2px}
+.dunkart .small{margin:0 0 10px}
+.gunsec{display:flex; flex-wrap:wrap; gap:6px; margin:12px 0 4px}
+.gunsec button{border:1px solid var(--line); background:var(--surface); border-radius:18px; padding:7px 12px; font-size:.88rem}
+.gunsec button[aria-pressed="true"]{background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-weight:600}
+.donem{display:flex; justify-content:space-between; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--line); font-size:.9rem}
+.donem span.d{color:var(--muted); font-size:.8rem; display:block}
+
 /* Özel günler */
 .gnext{background:linear-gradient(135deg,#1F2A5C,#1F6F78); color:#F3E6C8; border:0; border-radius:16px; padding:16px; margin-top:12px; width:100%; text-align:left; display:block}
 .gnext .gl{font-size:.78rem; opacity:.85; font-weight:700; letter-spacing:.02em}
@@ -835,7 +852,7 @@ var PT = (function(){
     var d = computeDebt(setup), initial = {}, done = {};
     KEYS.forEach(function(x){ initial[x.k]=d; done[x.k]=0; });
     return {v:2, setup:setup, initial:initial, done:done, log:{}, target:1, targetMode:"gun", created:todayIso(),
-            oruc:{initial:0, done:0}, olog:{}, dlog:{}, nlog:{}, city:"istanbul", lastBackup:"", setupDone:false, virds:[],
+            oruc:{initial:0, done:0}, olog:{}, dlog:{}, nlog:{}, farz:{}, farzTakip:true, ekler:[], city:"istanbul", lastBackup:"", setupDone:false, virds:[],
             update:{check:true, lastCheck:"", skip:0},
             vakitRemind:{on:false, offset:30, keys:{sabah:true, ogle:true, ikindi:true, aksam:true, yatsi:true}},
             zikir:{active:"tesbihat", counts:{}, targets:{}, custom:[], log:{}, vibrate:true, volume:true}};
@@ -854,6 +871,9 @@ var PT = (function(){
     s.olog = s.olog && typeof s.olog==="object" ? s.olog : {};
     s.dlog = s.dlog && typeof s.dlog==="object" ? s.dlog : {};
     s.nlog = s.nlog && typeof s.nlog==="object" ? s.nlog : {};
+    s.farz = s.farz && typeof s.farz==="object" ? s.farz : {};
+    s.farzTakip = s.farzTakip !== false;
+    s.ekler = Array.isArray(s.ekler) ? s.ekler.slice(0,200) : [];
     s.targetMode = s.targetMode==="vakit" ? "vakit" : "gun";
     s.target = Number(s.target)>0 ? Math.min(s.targetMode==="vakit" ? 200 : 20, Math.round(Number(s.target))) : 1;
     s.oruc = Object.assign({initial:0, done:0}, s.oruc||{});
@@ -998,14 +1018,93 @@ var PT = (function(){
   function buzz(ms){ try{ if(navigator.vibrate) navigator.vibrate(ms||15); }catch(e){} }
 
   /* ---------- işlemler ---------- */
-  function addLog(n, k){
-    var t = todayIso();
+  function addLog(n, k, tarih){
+    var t = tarih || todayIso();
     state.log[t] = Math.max(0, (Number(state.log[t])||0) + n);
+    if(!state.log[t]) delete state.log[t];
     if(!k) return;
     var d = state.dlog[t] || {};
     d[k] = Math.max(0, (Number(d[k])||0) + n);
     if(!d[k]) delete d[k];
     if(Object.keys(d).length) state.dlog[t] = d; else delete state.dlog[t];
+  }
+  function gunSayisi(tarih, k){ var d = state.dlog[tarih] || {}; return Number(d[k])||0; }
+  function plusAt(tarih, k){
+    if(remaining(k)<=0) return;
+    state.done[k] = (Number(state.done[k])||0) + 1;
+    addLog(1, k, tarih);
+    buzz(12); change();
+  }
+  function minusAt(tarih, k){
+    if(gunSayisi(tarih, k)<=0 || (Number(state.done[k])||0)<=0) return;
+    state.done[k] = Number(state.done[k]) - 1;
+    addLog(-1, k, tarih);
+    change();
+  }
+  function gunlukAt(tarih){
+    var n = 0;
+    activeKeys().forEach(function(x){
+      if(remaining(x.k)>0){ state.done[x.k] = (Number(state.done[x.k])||0)+1; addLog(1, x.k, tarih); n++; }
+    });
+    if(!n){ toast("Kalan kaza yok"); return; }
+    buzz([30,60,30]); change(); toast(fmtDate(tarih)+" için "+n+" vakit işlendi");
+  }
+
+  /* ---------- günlük farz takibi ---------- */
+  function farzDurum(tarih, k){ var d = state.farz[tarih] || {}; return d[k] || ""; }
+  function farzSet(tarih, k, val){
+    var d = state.farz[tarih] || {}, eski = d[k] || "";
+    if(eski === val) val = "";
+    // kaçırılan namaz kaza borcuna eklenir, geri alınınca düşülür
+    if(eski === "x" && val !== "x"){ state.initial[k] = Math.max(Number(state.done[k])||0, (Number(state.initial[k])||0) - 1); }
+    if(val === "x" && eski !== "x"){ state.initial[k] = (Number(state.initial[k])||0) + 1; }
+    if(val) d[k] = val; else delete d[k];
+    if(Object.keys(d).length) state.farz[tarih] = d; else delete state.farz[tarih];
+    buzz(val==="x" ? 25 : 12);
+    change();
+    if(val === "x") toast(NAME[k]+" kazaya eklendi");
+  }
+  function farzEksik(tarih){
+    var eksik = [];
+    activeKeys().forEach(function(x){ if(!farzDurum(tarih, x.k)) eksik.push(x); });
+    return eksik;
+  }
+  function farzSayac(tarih){
+    var k = 0, x = 0;
+    activeKeys().forEach(function(y){ var d = farzDurum(tarih, y.k); if(d==="k") k++; else if(d==="x") x++; });
+    return {kilindi:k, kacirildi:x, toplam:activeKeys().length};
+  }
+  function farzHafta(){
+    var t = todayIso(), k = 0, toplam = 0;
+    for(var i=0;i<7;i++){
+      var d = shiftIso(t, -i), s2 = farzSayac(d);
+      k += s2.kilindi; toplam += s2.kilindi + s2.kacirildi;
+    }
+    return {kilindi:k, isaretli:toplam};
+  }
+
+  /* ---------- tarih aralığıyla kaza ekleme ---------- */
+  function ekleDonem(bas, bit, hayiz, lohusa, keys){
+    var gun = daysBetween(bas, bit) + 1;
+    if(!(gun > 0)) return 0;
+    if(state.setup.gender === "kadin"){
+      gun -= Math.round((gun/30.44) * (Number(hayiz)||0)) + Math.round(Number(lohusa)||0);
+    }
+    gun = Math.max(0, gun);
+    if(!gun) return 0;
+    keys.forEach(function(k){ state.initial[k] = (Number(state.initial[k])||0) + gun; });
+    state.ekler.push({b:bas, e:bit, g:gun, k:keys.slice(), ts:Date.now()});
+    change();
+    return gun;
+  }
+  function geriAlDonem(ts){
+    var kayit = null;
+    state.ekler = state.ekler.filter(function(x){ if(x.ts===ts){ kayit = x; return false; } return true; });
+    if(!kayit) return;
+    kayit.k.forEach(function(k){
+      state.initial[k] = Math.max(Number(state.done[k])||0, (Number(state.initial[k])||0) - kayit.g);
+    });
+    change(); toast("Dönem geri alındı");
   }
   function snapshot(){ var s = stats(); return {pct:s.pct, met: s.today >= s.targetUnits && s.targetUnits>0}; }
   function celebrate(before){
@@ -1856,7 +1955,8 @@ var PT = (function(){
   function render(){
     if(!state) return;
     var h = "";
-    if(view==="kurulum") h = viewSetup();
+    if(view==="gecmis") h = viewGecmis();
+    else if(view==="kurulum") h = viewSetup();
     else if(view==="kazaoturum") h = '<button class="link" data-act="go" data-v="takip" style="border:0;background:none;padding:0;color:var(--muted);font-weight:600">‹ Takip</button>' + viewKazaSession();
     else if(view==="takip") h = viewTakip();
     else if(view==="istatistik") h = viewStats();
@@ -1869,7 +1969,7 @@ var PT = (function(){
     Object.keys(openIds).forEach(function(id){ var d = document.getElementById(id); if(d) d.open = openIds[id]; });
     window.scrollTo(0, y);
     tabs.style.display = view==="kurulum" ? "none" : "";
-    var navView = view==="kazaoturum" ? "takip" : view;
+    var navView = (view==="kazaoturum" || view==="gecmis") ? "takip" : view;
     tabs.querySelectorAll("button").forEach(function(b){
       if(b.getAttribute("data-view")===navView) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current");
     });
@@ -1891,6 +1991,61 @@ var PT = (function(){
     return h;
   }
 
+  var gecmisGun = null;
+  var donemForm = {bas:"", bit:"", hayiz:0, lohusa:0, keys:null};
+  function donemKeys(){
+    if(!donemForm.keys) donemForm.keys = activeKeys().map(function(x){ return x.k; });
+    return donemForm.keys.filter(function(k){ return activeKeys().some(function(x){ return x.k===k; }); });
+  }
+  function donemOnizleme(){
+    if(!donemForm.bas || !donemForm.bit || donemForm.bas > donemForm.bit) return null;
+    var gun = daysBetween(donemForm.bas, donemForm.bit) + 1;
+    if(state.setup.gender === "kadin"){
+      gun -= Math.round((gun/30.44) * (Number(donemForm.hayiz)||0)) + Math.round(Number(donemForm.lohusa)||0);
+    }
+    return Math.max(0, gun);
+  }
+  function donemEkle(){
+    var gun = donemOnizleme();
+    if(!gun){ toast("Önce geçerli bir tarih aralığı seç"); return; }
+    var keys = donemKeys();
+    if(!keys.length){ toast("En az bir vakit seç"); return; }
+    var eklenen = ekleDonem(donemForm.bas, donemForm.bit, donemForm.hayiz, donemForm.lohusa, keys);
+    if(!eklenen) return;
+    donemForm = {bas:"", bit:"", hayiz:donemForm.hayiz, lohusa:0, keys:null};
+    render();
+    toast(fmtInt(eklenen)+" gün × "+keys.length+" vakit kaza borcuna eklendi");
+  }
+  function viewGecmis(){
+    var t = todayIso();
+    if(!gecmisGun) gecmisGun = yesterdayIso();
+    if(gecmisGun > t) gecmisGun = t;
+    var s = stats(), h = "";
+    h += '<button class="link" data-act="go" data-v="takip" style="border:0;background:none;padding:0;color:var(--muted);font-weight:600">‹ Takip</button>';
+    h += '<h2 style="margin:10px 0 2px">Geçmiş güne kaza ekle</h2>';
+    h += '<p class="small" style="margin:0 0 4px">Kıldığın hâlde işlemeyi unuttuğun günleri buradan ekleyebilirsin. Seri ve grafikler o güne göre düzelir.</p>';
+    h += '<div class="gunsec">';
+    for(var i=1;i<=6;i++){
+      var d = shiftIso(t, -i), v = Number(state.log[d])||0;
+      h += '<button data-act="gsec" data-d="'+d+'" aria-pressed="'+(d===gecmisGun)+'">'+(i===1 ? "Dün" : (+d.slice(8))+" "+MON3[+d.slice(5,7)-1])+(v ? ' · '+v : '')+'</button>';
+    }
+    h += '</div>';
+    h += '<div class="field" style="border-top:0"><label for="gtarih">Başka bir gün</label><input id="gtarih" type="date" max="'+t+'" min="'+shiftIso(t,-365)+'" value="'+gecmisGun+'"></div>';
+    var toplam = Number(state.log[gecmisGun])||0;
+    h += '<div class="panel" style="margin-top:12px"><div class="today"><span><b>'+fmtDate(gecmisGun)+'</b> <span class="count">'+gunAdi(gecmisGun)+'</span></span><span class="count num">'+toplam+' vakit işlendi</span></div>';
+    h += '<div class="farz" style="margin-top:12px">';
+    s.keys.forEach(function(x){
+      var n = gunSayisi(gecmisGun, x.k), kalan = remaining(x.k);
+      h += '<div class="frow" style="grid-template-columns:1fr auto auto auto"><span class="fn">'+x.n+'<small>'+fmtInt(kalan)+' kaldı</small></span>';
+      h += '<span class="num" style="min-width:26px; text-align:center; font-weight:700">'+n+'</span>';
+      h += '<button class="fb" data-act="gminus" data-k="'+x.k+'"'+(n>0?'':' disabled')+' aria-label="Azalt">−</button>';
+      h += '<button class="fb k" data-act="gplus" data-k="'+x.k+'"'+(kalan>0?'':' disabled')+' aria-label="Artır">+</button></div>';
+    });
+    h += '</div>';
+    h += '<button class="act fill" data-act="ggun" style="margin-top:12px">Bu güne 1 günlük kaza ekle</button>';
+    h += '</div>';
+    return h;
+  }
   function viewTakip(){
     var s = stats(), h = "";
     h += '<div class="head" style="align-items:center"><div class="brand">'+LOGO+'<h1>Kaza Takibi</h1></div>'+BY_ZIYA+'</div>';
@@ -1913,6 +2068,8 @@ var PT = (function(){
     h += updStrip();
     h += vakitStrip();
     h += sonrakiOzelSatir();
+
+    h += farzPanel(s);
 
     var dayLeft = s.keys.some(function(x){ return remaining(x.k)>0; });
     h += '<button class="dayBtn" data-act="day"'+(dayLeft?'':' disabled')+'>1 günlük kaza kıldım</button>';
@@ -1937,6 +2094,7 @@ var PT = (function(){
     h += '<span class="count">'+(s.today>=s.targetUnits && s.targetUnits>0 ? "Hedef tamam" : fmtInt(Math.max(0,s.targetUnits-s.today))+" vakit kaldı")+'</span></div>';
     h += '<div class="bar" style="height:6px"><i style="background:var(--accent);width:'+Math.min(100, s.targetUnits? s.today/s.targetUnits*100 : 0).toFixed(1)+'%"></i></div>';
     h += todayTally(s);
+    h += '<button class="act" data-act="go" data-v="gecmis" style="margin-top:12px">Geçmiş bir güne kaza ekle</button>';
     if(s.totalRem===0 && s.totalInit>0){
       h += '<p class="eta"><b>Bütün kaza borcu tamamlandı.</b></p>';
     } else {
@@ -1952,6 +2110,48 @@ var PT = (function(){
     return h;
   }
 
+  function farzPanel(s){
+    if(!state.farzTakip) return "";
+    var t = todayIso(), dun = yesterdayIso(), h = "";
+    var dunSay = farzSayac(dun), dunEksik = farzEksik(dun);
+    if(dunEksik.length && (dunSay.kilindi || dunSay.kacirildi)){
+      h += '<div class="dunkart"><b>Dün '+dunEksik.length+' vakit işaretlenmedi</b>';
+      h += '<p class="small">'+dunEksik.map(function(x){ return x.n; }).join(", ")+' için ne yaptığını seç.</p>';
+      h += '<div class="farz">';
+      dunEksik.forEach(function(x){
+        h += '<div class="frow"><span class="fn">'+x.n+'</span>';
+        h += '<button class="fb k" data-act="farz" data-d="'+dun+'" data-k="'+x.k+'" data-v="k" aria-pressed="false" aria-label="Kıldım">✓</button>';
+        h += '<button class="fb x" data-act="farz" data-d="'+dun+'" data-k="'+x.k+'" data-v="x" aria-pressed="false" aria-label="Kılmadım">✕</button></div>';
+      });
+      h += '</div></div>';
+    }
+    var say = farzSayac(t), hf = farzHafta();
+    h += '<h2>Bugünün namazları</h2><div class="panel">';
+    h += '<div class="today"><span><strong class="num">'+say.kilindi+'</strong> <span class="count">/ '+say.toplam+' vakit kılındı</span></span>';
+    h += '<span class="count">'+(say.kacirildi ? say.kacirildi+' vakit kazaya eklendi' : (say.kilindi===say.toplam ? "Hepsi tamam" : (say.toplam-say.kilindi-say.kacirildi)+" vakit bekliyor"))+'</span></div>';
+    h += '<div class="bar" style="height:6px"><i style="background:var(--accent);width:'+(say.kilindi/say.toplam*100).toFixed(1)+'%"></i></div>';
+    h += '<div class="farz">';
+    s.keys.forEach(function(x){
+      var d = farzDurum(t, x.k), vb = farzVaktiMetni(x.k);
+      h += '<div class="frow"><span class="fn">'+x.n+(vb ? '<small>'+vb+'</small>' : '')+'</span>';
+      h += '<button class="fb k" data-act="farz" data-d="'+t+'" data-k="'+x.k+'" data-v="k" aria-pressed="'+(d==="k")+'" aria-label="'+x.n+' kıldım">✓</button>';
+      h += '<button class="fb x" data-act="farz" data-d="'+t+'" data-k="'+x.k+'" data-v="x" aria-pressed="'+(d==="x")+'" aria-label="'+x.n+' kılmadım">✕</button></div>';
+    });
+    h += '</div>';
+    h += '<p class="small" style="margin-top:10px">✕ işaretlediğin vakit kaza borcuna eklenir. Yanlışlıkla bastıysan tekrar dokunup geri alabilirsin.</p>';
+    if(hf.isaretli) h += '<p class="small">Son 7 günde '+hf.kilindi+' / '+hf.isaretli+' vakit kılındı.</p>';
+    h += '</div>';
+    return h;
+  }
+  function farzVaktiMetni(k){
+    var z = {sabah:"fajr", ogle:"dhuhr", ikindi:"asr", aksam:"sunset", yatsi:"isha"}[k];
+    if(!z) return "";
+    var t = dayTimes(new Date()), su = new Date(), bas = t[z];
+    var son = {sabah:t.sunrise, ogle:t.asr, ikindi:t.sunset, aksam:t.isha, yatsi:null}[k];
+    if(su < bas) return hm(bas)+"’de giriyor";
+    if(son && su >= son) return "vakti çıktı";
+    return "vakti sürüyor";
+  }
   function todayTally(s){
     var t = todayIso(), d = state.dlog[t] || {}, oru = Number(state.olog[t])||0, h = '<div class="tally">', any = false;
     s.keys.forEach(function(x){
@@ -2452,6 +2652,7 @@ var PT = (function(){
     h += '<div class="seg"><button data-act="tmode" data-m="gun" aria-pressed="'+(state.targetMode==="gun")+'">Günlük kaza</button><button data-act="tmode" data-m="vakit" aria-pressed="'+(state.targetMode==="vakit")+'">Vakit sayısı</button></div>';
     h += '<div style="display:flex; align-items:center; gap:10px"><input id="target" type="number" min="1" max="'+(state.targetMode==="vakit"?200:20)+'" step="1" inputmode="numeric" value="'+state.target+'"><span class="count">'+(state.targetMode==="vakit" ? "vakit / gün" : "günlük ("+s.targetUnits+" vakit)")+'</span></div></div>';
     h += '<div class="field"><label for="vitir">Vitir de kaza edilsin<span class="help">Hanefî mezhebine göre vacip</span></label><input id="vitir" type="checkbox"'+(st.vitir?' checked':'')+'></div>';
+    h += '<div class="field"><label for="farzTakip">Günlük namaz takibi<span class="help">Takip ekranında bugünkü vakitleri işaretlersin; kılmadıkların kazaya eklenir</span></label><input id="farzTakip" type="checkbox"'+(state.farzTakip?' checked':'')+'></div>';
     h += '<div class="field"><label for="city">Şehir<span class="help">Kerahat ve namaz vakitleri için</span></label><select id="city">';
     CITIES.forEach(function(c){ h += '<option value="'+c[0]+'"'+(c[0]===state.city?' selected':'')+'>'+c[1]+'</option>'; });
     h += '</select></div></div></details>';
@@ -2522,6 +2723,28 @@ var PT = (function(){
     var calc = computeDebt(st);
     h += '<button class="act" data-act="recalc">Borcu yeniden hesapla ('+fmtInt(calc)+' vakit/her namaz)</button>';
     h += '<p class="small">Yalnızca toplam borcu değiştirir, kıldıkların silinmez.</p>';
+    h += '<p class="subh">Yeni kaza dönemi ekle</p><p class="small">Bir dönem namazlarını aksattıysan tarih aralığını gir; o aralıktaki bütün vakitler borca eklenir.</p>';
+    h += '<div class="field"><label for="dBas">Başlangıç</label><input id="dBas" type="date" max="'+todayIso()+'" value="'+esc(donemForm.bas)+'"></div>';
+    h += '<div class="field"><label for="dBit">Bitiş</label><input id="dBit" type="date" max="'+todayIso()+'" value="'+esc(donemForm.bit)+'"></div>';
+    if(st.gender==="kadin"){
+      h += '<div class="field"><label for="dHayiz">Aylık hayız günü</label><input id="dHayiz" type="number" min="0" max="15" step="0.5" inputmode="decimal" value="'+(Number(donemForm.hayiz)||0)+'"></div>';
+      h += '<div class="field"><label for="dLohusa">Lohusalık günü</label><input id="dLohusa" type="number" min="0" step="1" inputmode="numeric" value="'+(Number(donemForm.lohusa)||0)+'"></div>';
+    }
+    h += '<p class="small">Hangi vakitler eklensin</p><div class="grid">';
+    var dk = donemKeys();
+    s.keys.forEach(function(x){
+      h += '<label>'+x.n+'<input type="checkbox" data-dk="'+x.k+'"'+(dk.indexOf(x.k)>=0?' checked':'')+'></label>';
+    });
+    h += '</div>';
+    var onizleme = donemOnizleme();
+    h += '<button class="act fill" data-act="donemEkle"'+(onizleme?'':' disabled')+'>'+(onizleme ? fmtInt(onizleme)+' günü ('+fmtInt(onizleme*dk.length)+' vakit) ekle' : 'Tarih aralığı seç')+'</button>';
+    if(state.ekler.length){
+      h += '<p class="subh">Eklenen dönemler</p>';
+      state.ekler.slice().reverse().forEach(function(x){
+        h += '<div class="donem"><span>'+fmtDate(x.b)+' – '+fmtDate(x.e)+'<span class="d">'+fmtInt(x.g)+' gün · '+x.k.length+' vakit · '+fmtInt(x.g*x.k.length)+' vakit eklendi</span></span>';
+        h += '<button class="minus" data-act="donemGeri" data-ts="'+x.ts+'" aria-label="Geri al">×</button></div>';
+      });
+    }
     h += '<p class="subh">Vakit başına toplam borç</p><p class="small">Hesaptan farklı bir sayı biliyorsan buradan elle düzeltebilirsin.</p><div class="grid">';
     s.keys.forEach(function(x){
       h += '<label>'+x.n+'<input type="number" min="0" step="1" inputmode="numeric" data-init="'+x.k+'" value="'+(Number(state.initial[x.k])||0)+'"></label>';
@@ -2644,6 +2867,13 @@ var PT = (function(){
       case "nback": nOpen = null; render(); window.scrollTo(0,0); break;
       case "nplus": if(nOpen){ nAdd(nOpen, 1); buzz([40,40,40]); toast("Allah kabul etsin"); } break;
       case "nminus": if(nOpen) nAdd(nOpen, -1); break;
+      case "farz": farzSet(b.getAttribute("data-d"), b.getAttribute("data-k"), b.getAttribute("data-v")); break;
+      case "gsec": gecmisGun = b.getAttribute("data-d"); render(); break;
+      case "gplus": plusAt(gecmisGun, b.getAttribute("data-k")); break;
+      case "gminus": minusAt(gecmisGun, b.getAttribute("data-k")); break;
+      case "ggun": gunlukAt(gecmisGun); break;
+      case "donemEkle": donemEkle(); break;
+      case "donemGeri": geriAlDonem(Number(b.getAttribute("data-ts"))); break;
       case "hideInstall": installHidden = true; try{ localStorage.setItem("kaza-kurulum-ipucu","1"); }catch(e){} render(); break;
       case "ztab": zTab = b.getAttribute("data-m"); zArmed = false; vArmed = false; zLib = false; render(); window.scrollTo(0,0); break;
       case "vopen": vOpen = b.getAttribute("data-v"); vArmed = false; render(); window.scrollTo(0,0); break;
@@ -2745,6 +2975,17 @@ var PT = (function(){
     if(t.id==="target"){ var v = Math.round(Number(t.value)), mx = state.targetMode==="vakit" ? 200 : 20; if(v>=1 && v<=mx){ state.target = v; change(); } else render(); }
     else if(t.id==="vitir"){ state.setup.vitir = t.checked; change(); }
     else if(t.id==="city"){ state.city = t.value; change(); }
+    else if(t.id==="dBas"){ donemForm.bas = t.value; render(); }
+    else if(t.id==="dBit"){ donemForm.bit = t.value; render(); }
+    else if(t.id==="dHayiz"){ donemForm.hayiz = Math.max(0, Math.min(15, Number(t.value)||0)); render(); }
+    else if(t.id==="dLohusa"){ donemForm.lohusa = Math.max(0, Math.round(Number(t.value)||0)); render(); }
+    else if(t.hasAttribute("data-dk")){
+      var dkey = t.getAttribute("data-dk"), cur = donemKeys();
+      donemForm.keys = t.checked ? cur.concat([dkey]) : cur.filter(function(k){ return k!==dkey; });
+      render();
+    }
+    else if(t.id==="gtarih"){ if(t.value && t.value <= todayIso()){ gecmisGun = t.value; render(); } }
+    else if(t.id==="farzTakip"){ state.farzTakip = t.checked; change(); }
     else if(t.id==="updOn"){ state.update.check = t.checked; if(t.checked){ state.update.lastCheck = ""; change(); checkUpdate(false); } else { upd = null; updState = null; change(); } }
     else if(t.id==="vakitOn"){ state.vakitRemind.on = t.checked; change(); syncVakitNative(); toast(t.checked ? "Vakit bildirimleri açıldı" : "Vakit bildirimleri kapatıldı"); }
     else if(t.id==="vakitOffset"){ state.vakitRemind.offset = Math.round(Number(t.value))||30; change(); syncVakitNative(); }
@@ -2816,7 +3057,7 @@ var PT = (function(){
       if(ob && ob.again){ ob = null; view = "ayarlar"; render(); return true; }
       return false;
     }
-    if(view==="kazaoturum"){ go("takip"); return true; }
+    if(view==="kazaoturum" || view==="gecmis"){ go("takip"); return true; }
     if(view==="rehber" && nOpen){ nOpen = null; render(); return true; }
     if(view==="rehber" && gOpen !== null){ gOpen = null; render(); return true; }
     if(view==="oturum" && zTab==="zikir" && zLib){ zLib = false; render(); return true; }
