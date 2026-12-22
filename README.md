@@ -4,9 +4,10 @@
 
 Kaza namazı ve oruç takip uygulaması. İnternet izni istemez, kayıtlar telefonda saklanır.
 
-## Özellikler (3.6)
+## Özellikler (3.7)
 - İlk açılışta kurulum: cinsiyet, başlangıç ve bitiş tarihi, hayız/lohusalık (yalnızca kadınlarda), vitir, hedef, şehir, önceden kılınanlar, oruç borcu
 - Bugün kılınanlar dökümü (hangi vakitten kaç tane, oruç, zikir, vird)
+- Hicrî takvim: ana ekranda bugünün hicrî tarihi (Diyanet takvimine göre doğrulanmış ay başları), akşam ezanıyla yeni güne geçiş
 - Günlük namaz takibi: bugünkü vakitleri kıldım/kılmadım diye işaretle, kılınmayan kazaya eklenir; dün işaretlenmeyenler hatırlatılır
 - Geçmiş güne kaza ekleme: unutulan günler seriyi bozmadan işlenir
 - Tarih aralığıyla toplu kaza ekleme: aksatılan dönemin bütün vakitleri tek seferde borca eklenir (geri alınabilir)

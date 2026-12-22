@@ -202,6 +202,16 @@ h2:first-child{margin-top:4px}
 .queue i.sk{background:var(--line)}
 .queue i.cur{background:transparent; outline:2px solid var(--accent); outline-offset:-2px}
 
+/* Hicrî tarih */
+.hicri{display:flex; align-items:center; gap:11px; width:100%; text-align:left; background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:11px 13px; margin-top:14px}
+.hicri svg{width:30px; height:30px; flex:none}
+.hicri b{display:block; font-size:1.02rem; line-height:1.25}
+.hicri .alt{display:block; color:var(--muted); font-size:.82rem; margin-top:1px}
+.hicri .r{margin-left:auto; text-align:right; white-space:nowrap}
+.hicri .r strong{display:block; font-size:.9rem; font-weight:700}
+.hicri .r span{display:block; color:var(--muted); font-size:.72rem}
+.hicri .gece{color:var(--accent); font-weight:700}
+
 /* Günlük farz takibi */
 .farz{display:grid; gap:6px; margin-top:12px}
 .frow{display:grid; grid-template-columns:1fr auto auto; gap:8px; align-items:center; background:var(--bg); border-radius:10px; padding:7px 8px 7px 12px}
@@ -830,6 +840,23 @@ var PT = (function(){
     if(y===0) return m + " ay";
     return y + " yıl" + (m ? " " + m + " ay" : "");
   }
+  /* Hicrî takvim: Diyanet'in dinî günler takvimine göre doğrulanmış ay başları.
+     Başlangıç 7 Temmuz 2024 = 1 Muharrem 1446; her hane bir ayın uzunluğu (0 = 29, 1 = 30 gün). */
+  var HICRI_BAS = "2024-07-07", HICRI_Y0 = 1446;
+  var HICRI_UZ = "01110101010011010111010001010111010100101011011010010101011101001010101101010101010101101010";
+  var HICRI_AYLAR = ["Muharrem","Safer","Rebîülevvel","Rebîülâhir","Cemâziyelevvel","Cemâziyelâhir","Receb","Şaban","Ramazan","Şevval","Zilkade","Zilhicce"];
+  function hicriCevir(iso){
+    var fark = daysBetween(HICRI_BAS, iso);
+    if(fark < 0) return null;
+    var i = 0;
+    while(i < HICRI_UZ.length){
+      var uzun = HICRI_UZ.charAt(i) === "1" ? 30 : 29;
+      if(fark < uzun) return {y: HICRI_Y0 + Math.floor(i/12), m: (i % 12) + 1, g: fark + 1, ayUzun: uzun, ad: HICRI_AYLAR[i % 12]};
+      fark -= uzun; i++;
+    }
+    return null;
+  }
+  function hicriMetin(h){ return h ? h.g + " " + h.ad + " " + h.y : ""; }
   var MONTHS = ["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"];
   var MON3 = ["Oca","Şub","Mar","Nis","May","Haz","Tem","Ağu","Eyl","Eki","Kas","Ara"];
   var DAYS = ["Pt","Sa","Ça","Pe","Cu","Ct","Pz"];
@@ -2049,6 +2076,7 @@ var PT = (function(){
   function viewTakip(){
     var s = stats(), h = "";
     h += '<div class="head" style="align-items:center"><div class="brand">'+LOGO+'<h1>Kaza Takibi</h1></div>'+BY_ZIYA+'</div>';
+    h += hicriKart();
     h += '<p class="total num">'+fmtInt(s.totalRem)+'<small>vakit kaldı</small></p>';
     h += '<div class="bigbar" role="progressbar" aria-valuenow="'+s.pct.toFixed(1)+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+Math.min(100,s.pct).toFixed(2)+'%"></i></div>';
     h += '<p class="sub num">'+fmtInt(s.totalInit - s.totalRem)+' / '+fmtInt(s.totalInit)+' kılındı, %'+s.pct.toLocaleString("tr-TR",{maximumFractionDigits:1})+'</p>';
@@ -2110,6 +2138,19 @@ var PT = (function(){
     return h;
   }
 
+  var AY_SVG = '<svg viewBox="0 0 32 32" aria-hidden="true" fill="none"><circle cx="16" cy="16" r="15" fill="var(--soft)"/><path d="M21.5 5.2a12 12 0 1 0 0 21.6 9.6 9.6 0 1 1 0-21.6z" fill="var(--accent)"/><path d="M25.8 6.4l.8 2.2 2.3.1-1.8 1.4.6 2.2-1.9-1.3-1.9 1.3.6-2.2-1.8-1.4 2.3-.1z" fill="#FFD8A8"/></svg>';
+  function hicriKart(){
+    var t = todayIso(), h0 = hicriCevir(t);
+    if(!h0) return "";
+    var simdi = new Date(), aksam = dayTimes(simdi).sunset, geceyeGirdi = simdi >= aksam;
+    var g = geceyeGirdi ? (hicriCevir(shiftIso(t, 1)) || h0) : h0;
+    var h = '<button class="hicri" data-act="go" data-v="rehber" data-focus="gunler" aria-label="Hicrî tarih">' + AY_SVG;
+    h += '<span><b>'+hicriMetin(g)+'</b>';
+    h += '<span class="alt">'+fmtDate(t)+' '+gunAdi(t)+(geceyeGirdi ? ' · <span class="gece">akşamla yeni güne girildi</span>' : '')+'</span></span>';
+    h += '<span class="r"><strong class="num">'+g.g+' / '+g.ayUzun+'</strong><span>'+g.ad+'</span></span>';
+    h += '</button>';
+    return h;
+  }
   function farzPanel(s){
     if(!state.farzTakip) return "";
     var t = todayIso(), dun = yesterdayIso(), h = "";
@@ -2787,6 +2828,7 @@ var PT = (function(){
   var focusAfter = null;
   function go(v, focusId){
     if(v==="rehber" && view!=="rehber" && focusId==="vakitler"){ rTab = "kaza"; focusId = null; }
+    if(v==="rehber" && focusId==="gunler"){ rTab = "gunler"; gOpen = null; focusId = null; }
     if(v===view && !focusId){ window.scrollTo(0,0); return; }
     view = v; focusAfter = focusId || null; importError = "";
     render(); window.scrollTo(0,0);
